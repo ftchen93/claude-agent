@@ -16,6 +16,13 @@ To learn and build claude agent
   SDLC skills that pair with `qe-workflow`: intent capture, requirements and design spec,
   implementation plan with test Proof, build with tests, agentic PR review, an edit-guard
   hook, and CI examples.
+- [`demo/`](demo/README.md): a small checkout project, a script that runs all ten stages
+  headlessly on a new feature, a walkthrough, and the outputs of a full reference run ($4.86).
+- [`qe-workflow/evals/calibration/`](qe-workflow/evals/calibration/README.md): 25 invented
+  stories for a QE to score, which turn the scores into calibrated eval cases.
+- [`docs/comparison-template.md`](docs/comparison-template.md) and
+  [`docs/lessons-learned.md`](docs/lessons-learned.md): for comparing with another
+  implementation.
 - `tests/`: unit tests for every deterministic script, run by `.github/workflows/plugin-ci.yml`.
 - `.claude-plugin/marketplace.json`: makes this repo installable as a plugin marketplace
   (both plugins).

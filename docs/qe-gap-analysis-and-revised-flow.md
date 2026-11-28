@@ -201,7 +201,7 @@ along the critical path of every story.
 | 2 | **Done**: `dev-workflow/templates/REVIEW.md` with a QE pass, plus the `pr-review` skill and `pr-reviewer` agent |
 | 3 | **Done**: `dev-workflow/hooks/guard_edits.py` (assertion changes, fix mode, protected paths), tested in a real session |
 | 4 | **Done**: `dev-workflow/templates/CLAUDE.md` with a verification block |
-| 5 | **Partly done**: `agent-evals` CI example; calibrating with real QE-scored stories is still to do |
+| 5 | **Partly done**: `agent-evals` CI example; 25-story calibration set, scoring sheet and importer ready; **QE scoring still to do** |
 | 6 | Open: team decision on the source of truth |
 | 7 | **Partly done**: `intent-capture` does the rubric-guided elicitation; the advisory/blocking gate setting is still to do |
 | 11 | **Done**: `test-verifier` agent |

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Compare us-quality-gate results with expected outcomes.
 
-Usage: run_eval.py <out-dir>      (produced by run_skill.sh)
+Usage: run_eval.py <out-dir> [--cases <cases-dir>]   (out-dir produced by run_skill.sh)
 For each case it checks, across all runs:
   - decision matches expected        (accuracy)
   - total_score inside score_range   (calibration)
   - same decision on every run, score spread <= 10 points   (consistency)
   - expected hard-fail criteria fired, expected N/A criteria scored null
+  - per-criterion agreement with the QE's scores (within +/-1), when expected.json has
+    "criteria" (calibration cases). Reported, and below 80% fails the case.
 Exit 0 if every check passes, 1 otherwise.
 """
 import json
@@ -18,13 +20,15 @@ MAX_SPREAD = 10
 
 
 def main():
-    if len(sys.argv) != 2:
+    args = sys.argv[1:]
+    if len(args) not in (1, 3) or (len(args) == 3 and args[1] != "--cases"):
         print(__doc__)
         return 2
-    out = Path(sys.argv[1])
+    out = Path(args[0])
+    cases_dir = Path(args[2]) if len(args) == 3 else HERE / "cases"
     all_ok = True
     rows = []
-    for case in sorted((HERE / "cases").iterdir()):
+    for case in sorted(p for p in cases_dir.iterdir() if p.is_dir()):
         exp = json.loads((case / "expected.json").read_text())
         reports = sorted((out / case.name).glob("run-*/qe-artifacts/**/01-quality-report.json"))
         if not reports:
@@ -58,10 +62,24 @@ def main():
             for crit in exp.get("expected_na", []):
                 if by_id.get(crit, {}).get("score", 0) is not None:
                     problems.append(f"{crit} should be N/A (null)")
+        agreement = ""
+        if "criteria" in exp:
+            hits = total = 0
+            for d in data:
+                by_id = {c["id"]: c.get("score") for c in d.get("criteria", [])}
+                for cid, want in exp["criteria"].items():
+                    got = by_id.get(cid)
+                    total += 1
+                    if (want is None and got is None) or (want is not None and got is not None and abs(got - want) <= 1):
+                        hits += 1
+            pct = 100.0 * hits / total if total else 0.0
+            agreement = f" agree={pct:.0f}%"
+            if pct < 80:
+                problems.append(f"per-criterion agreement {pct:.0f}% < 80%")
         problems = list(dict.fromkeys(problems))
         status = "PASS" if not problems else "FAIL"
         all_ok &= not problems
-        rows.append((case.name, f"{status}  runs={len(data)} scores={scores}", "; ".join(problems)))
+        rows.append((case.name, f"{status}  runs={len(data)} scores={scores}{agreement}", "; ".join(problems)))
 
     for name, status, detail in rows:
         print(f"{name:<30} {status}")

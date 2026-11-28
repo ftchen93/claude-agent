@@ -20,6 +20,10 @@ jobs:
           python-version: "3.12"
       - run: git config --global user.email ci@example.com && git config --global user.name ci
       - run: python -m unittest discover -s tests -v
+      - name: Demo project's own test suite
+        run: |
+          pip install pytest
+          python -m pytest -q demo/shop-checkout
 
   validate:
     name: Validate plugins and marketplace

@@ -287,6 +287,81 @@ class GuardEdits(TmpMixin, unittest.TestCase):
                                    new_string='expect(t).toBe("20.00");'), 0)
 
 
+class ImportScores(TmpMixin, unittest.TestCase):
+    script = QE / "evals/calibration/import_scores.py"
+    crit = ["role_and_value", "acceptance_criteria", "testability", "business_rules_and_data", "scope_clarity",
+            "dependencies_and_assumptions", "non_functional", "ux_reference"]
+
+    def sheet(self, rows):
+        p = self.tmp / "sheet.csv"
+        lines = [",".join(["story_id", "scorer"] + self.crit + ["notes"])]
+        lines += [",".join([sid, scorer] + vals + [""]) for sid, scorer, vals in rows]
+        p.write_text("\n".join(lines) + "\n")
+        return p
+
+    def test_scores_become_cases(self):
+        rows = [("CAL-01", "A", ["4", "4", "4", "3", "4", "3", "3", "4"]),
+                ("CAL-04", "A", ["3", "4", "4", "4", "3", "3", "2", "NA"]),
+                ("CAL-02", "A", ["1", "0", "1", "0", "0", "0", "NA", "NA"])]
+        code, out = run(self.script, self.sheet(rows), "--out", self.tmp / "cases")
+        self.assertEqual(code, 0, out)
+        good = json.loads((self.tmp / "cases/CAL-01/expected.json").read_text())
+        self.assertEqual(good["decision"], "pass")
+        na = json.loads((self.tmp / "cases/CAL-04/expected.json").read_text())
+        self.assertEqual(na["expected_na"], ["ux_reference"])
+        bad = json.loads((self.tmp / "cases/CAL-02/expected.json").read_text())
+        self.assertEqual(bad["decision"], "fail")
+        self.assertIn("acceptance_criteria", bad["expected_hard_fail"])
+        self.assertTrue((self.tmp / "cases/CAL-02/story.md").exists())
+
+    def test_invalid_rows_skipped_and_reported(self):
+        rows = [("CAL-05", "A", ["3", "3", "NA", "3", "3", "3", "3", "3"]),
+                ("CAL-06", "A", ["", "3", "3", "3", "3", "3", "3", "3"])]
+        code, out = run(self.script, self.sheet(rows), "--out", self.tmp / "cases")
+        self.assertEqual(code, 1)
+        self.assertIn("testability can't be NA", out)
+        self.assertIn("blank", out)
+        self.assertFalse((self.tmp / "cases/CAL-05").exists())
+
+    def test_two_scorers_disagreement_reported(self):
+        rows = [("CAL-01", "A", ["4", "4", "4", "3", "4", "3", "3", "4"]),
+                ("CAL-01", "B", ["4", "1", "4", "3", "4", "3", "3", "4"])]
+        code, out = run(self.script, self.sheet(rows), "--out", self.tmp / "cases")
+        self.assertEqual(code, 0, out)
+        self.assertIn("disagreement CAL-01.acceptance_criteria", out)
+
+
+class EvalAgreement(TmpMixin, unittest.TestCase):
+    script = QE / "evals/us-quality-gate/run_eval.py"
+
+    def setUp(self):
+        super().setUp()
+        case = self.tmp / "cases/CAL-01"
+        case.mkdir(parents=True)
+        self.crit = {"role_and_value": 4, "acceptance_criteria": 4, "testability": 4, "business_rules_and_data": 3,
+                     "scope_clarity": 4, "dependencies_and_assumptions": 3, "non_functional": 3, "ux_reference": 4}
+        (case / "expected.json").write_text(json.dumps({"decision": "pass", "score_range": [80, 100],
+                                                        "criteria": self.crit}))
+
+    def result(self, scores, total=92.0, decision="pass"):
+        d = self.tmp / "out/CAL-01/run-1/qe-artifacts/X"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "01-quality-report.json").write_text(json.dumps({
+            "story_id": "CAL-01", "decision": decision, "total_score": total, "hard_fail_reasons": [],
+            "criteria": [{"id": k, "score": v, "evidence": "x"} for k, v in scores.items()]}))
+        return run(self.script, self.tmp / "out", "--cases", self.tmp / "cases")
+
+    def test_full_agreement_passes(self):
+        code, out = self.result(self.crit)
+        self.assertEqual(code, 0, out)
+        self.assertIn("agree=100%", out)
+
+    def test_low_agreement_fails(self):
+        code, out = self.result({k: 0 for k in self.crit}, total=85.0)
+        self.assertEqual(code, 1)
+        self.assertIn("agreement", out)
+
+
 class SchemasValidate(unittest.TestCase):
     script = QE / "shared/scripts/validate.py"
 

@@ -122,7 +122,11 @@ cd qe-workflow/evals/us-quality-gate
 python3 run_eval.py ./out       # accuracy, calibration, consistency across runs
 ```
 
-The six cases and their `expected.json` values are **placeholders** that came with the
+**Calibration:** `evals/calibration/` has 25 invented stories and a scoring sheet. Score
+them, import the scores with `import_scores.py`, then run the eval with
+`CASES_DIR=qe-workflow/evals/calibration/cases`. See its README.
+
+The six starter cases and their `expected.json` values are **placeholders** that came with the
 scaffold. Replace them with 20–30 real stories scored by experienced QEs before you trust
 the gate. Add eval sets for the other skills the same way, starting with triage, which is
 the step that routes everything after it.

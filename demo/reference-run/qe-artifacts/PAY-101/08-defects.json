@@ -1,0 +1,36 @@
+{
+  "story_id": "PAY-101",
+  "duplicate_check": "Not performed: no defect tracker is connected in this session, so open defects could not be searched for duplicates. Check for duplicates before creating this defect in the tracker.",
+  "defects": [
+    {
+      "title": "[Checkout/Promo] SAVE10 discount rounds a half-cent down (2.005 -> 2.00) when the subtotal is 20.05",
+      "severity": "High",
+      "suggested_priority": "P2",
+      "environment": "CI pipeline run demo-1 (pytest, 98 tests)",
+      "build": "787c767",
+      "steps_to_reproduce": [
+        "Check out build 787c767.",
+        "Call checkout.promo.apply_code(Decimal(\"20.05\"), \"SAVE10\").",
+        "Read the 'discount' value from the result."
+      ],
+      "expected": "Discount is Decimal('2.01'): 10% of 20.05 = 2.005, rounded half up to 2 decimals. Source: the project convention in CLAUDE.md ('Money is always Decimal, never float. Round with ROUND_HALF_UP to 2 decimals.') and TC-002 (test_TC_002_rounds_half_up). No PAY-101 story or AC artifacts exist in qe-artifacts/PAY-101/, so no AC ID can be quoted.",
+      "actual": "Discount is Decimal('2.00'). Error: AssertionError: Decimal('2.00') == Decimal('2.01') @ tests/test_promo.py:11",
+      "evidence": [
+        "Failing test: tests/test_promo.py::test_TC_002_rounds_half_up",
+        "Error signature: AssertionError: Decimal('2.00') == Decimal('2.01') @ tests/test_promo.py:11",
+        "Run demo-1: 1 failed out of 98 tests (97 passed); the other promo tests TC-001, TC-003, TC-004 and TC-005 pass",
+        "Triage: qe-artifacts/runs/demo-1/06-triage-demo-1.json (category product_bug, confidence high)",
+        "No run URL was recorded in the triage file"
+      ],
+      "linked": {
+        "story": "PAY-101",
+        "ac_ids": [],
+        "tc_ids": ["TC-002"],
+        "run_id": "demo-1"
+      },
+      "severity_rationale": "Severity matrix: 'Discount calculated wrongly' is a High example. The amount is off by one cent, and only on half-cent results, so it stays High rather than Critical. It is on the checkout payment path; the PO may raise it under the high-traffic rule.",
+      "notes_for_developer": "Hypothesis, not confirmed in the defect body: build 787c767 ('refactor: tidy promo rounding') changed src/checkout/promo.py:19 from ROUND_HALF_UP to ROUND_HALF_EVEN, and banker's rounding takes 2.005 to 2.00. The promo discount also feeds the PAY-102 free-shipping qualifying amount (src/checkout/totals.py:17), so check those totals after the fix.",
+      "status": "draft"
+    }
+  ]
+}

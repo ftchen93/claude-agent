@@ -1,0 +1,475 @@
+diff --git a/src/checkout/free_shipping.py b/src/checkout/free_shipping.py
+new file mode 100644
+index 0000000..e6a4521
+--- /dev/null
++++ b/src/checkout/free_shipping.py
+@@ -0,0 +1,40 @@
++"""Free standard shipping on domestic orders of $50 or more (PAY-102).
++
++Pure rule module: no imports from the rest of the package, so it can be tested alone
++and later moved to configuration without touching totals.py.
++"""
++from decimal import Decimal, ROUND_HALF_UP
++
++FREE_SHIPPING_THRESHOLD = Decimal("50.00")
++# Nudge band lower bound, inclusive (ASSUMED, pending spec concern 2).
++NUDGE_FLOOR = Decimal("35.00")
++# Only this method/region combination is eligible; no nudge otherwise (concern 3).
++ELIGIBLE_METHOD = "standard"
++ELIGIBLE_REGION = "domestic"
++
++FREE_MESSAGE = "Free shipping"
++NUDGE_MESSAGE = "Add ${amount} for free shipping"
++
++_CENT = Decimal("0.01")
++
++
++def _quantise(amount: Decimal) -> Decimal:
++    return amount.quantize(_CENT, rounding=ROUND_HALF_UP)
++
++
++def evaluate(qualifying_amount: Decimal, method: str, region: str) -> dict:
++    """Decide whether shipping is free and which message to show.
++
++    `qualifying_amount` is the item subtotal minus any applied discount, excluding
++    shipping. It is quantised to 0.01 ROUND_HALF_UP before comparison.
++    Returns {"free": bool, "message": str | None}.
++    """
++    if method != ELIGIBLE_METHOD or region != ELIGIBLE_REGION:
++        return {"free": False, "message": None}
++    amount = _quantise(qualifying_amount)
++    if amount >= FREE_SHIPPING_THRESHOLD:
++        return {"free": True, "message": FREE_MESSAGE}
++    if amount >= NUDGE_FLOOR:
++        remaining = _quantise(FREE_SHIPPING_THRESHOLD - amount)
++        return {"free": False, "message": NUDGE_MESSAGE.format(amount=remaining)}
++    return {"free": False, "message": None}
+diff --git a/src/checkout/promo.py b/src/checkout/promo.py
+index 8502828..c2117d5 100644
+--- a/src/checkout/promo.py
++++ b/src/checkout/promo.py
+@@ -1,4 +1,4 @@
+-from decimal import Decimal, ROUND_HALF_UP
++from decimal import Decimal, ROUND_HALF_EVEN
+ 
+ MIN_SPEND = Decimal("20.00")
+ 
+@@ -16,5 +16,5 @@ def apply_code(subtotal: Decimal, code: str) -> dict:
+         return {"error": "This code has expired", "discount": Decimal("0.00")}
+     if subtotal < MIN_SPEND:
+         return {"error": "Minimum spend $20", "discount": Decimal("0.00")}
+-    discount = (subtotal * pct / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
++    discount = (subtotal * pct / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+     return {"code": code, "discount": discount}
+diff --git a/src/checkout/totals.py b/src/checkout/totals.py
+index 776dad2..3d9a706 100644
+--- a/src/checkout/totals.py
++++ b/src/checkout/totals.py
+@@ -1,5 +1,6 @@
+-from decimal import Decimal
++from decimal import Decimal, ROUND_HALF_UP
+ 
++from . import free_shipping
+ from .cart import Cart
+ from .promo import apply_code
+ from .shipping import shipping_cost
+@@ -8,9 +9,24 @@ from .shipping import shipping_cost
+ def order_total(cart: Cart, method: str = "standard", region: str = "domestic", code: str = "") -> dict:
+     subtotal = cart.subtotal()
+     promo = apply_code(subtotal, code) if code else {"discount": Decimal("0.00")}
+-    shipping = shipping_cost(method, region)
++    # Look up the carrier rate first so an unknown method/region still raises ValueError,
++    # even for a cart that would otherwise qualify for free shipping (PAY-102, TC-015).
++    shipping_rate = shipping_cost(method, region)
++    # Qualifying amount: items minus the discount actually applied, excluding shipping.
++    # Only this comparison amount is quantised; subtotal and total keep their precision.
++    qualifying = (subtotal - promo["discount"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
++    rule = free_shipping.evaluate(qualifying, method, region)
++    shipping = Decimal("0.00") if rule["free"] else shipping_rate
+     total = subtotal - promo["discount"] + shipping
+-    result = {"subtotal": subtotal, "discount": promo["discount"], "shipping": shipping, "total": total}
++    result = {
++        "subtotal": subtotal,
++        "discount": promo["discount"],
++        "shipping": shipping,
++        "total": total,
++        "shipping_rate": shipping_rate,
++        "free_shipping": rule["free"],
++        "shipping_message": rule["message"],
++    }
+     if "error" in promo:
+         result["promo_error"] = promo["error"]
+     return result
+diff --git a/tests/test_free_shipping.py b/tests/test_free_shipping.py
+new file mode 100644
+index 0000000..53cf673
+--- /dev/null
++++ b/tests/test_free_shipping.py
+@@ -0,0 +1,61 @@
++"""Unit tests for the free-shipping rule (PAY-102), rule-level support for
++TC-002, TC-005, TC-006, TC-007 and TC-008."""
++from decimal import Decimal
++
++import pytest
++
++from checkout.free_shipping import (
++    FREE_SHIPPING_THRESHOLD,
++    NUDGE_FLOOR,
++    evaluate,
++)
++
++
++def test_constants_are_decimal():
++    assert FREE_SHIPPING_THRESHOLD == Decimal("50.00")
++    assert NUDGE_FLOOR == Decimal("35.00")
++    assert isinstance(FREE_SHIPPING_THRESHOLD, Decimal)
++    assert isinstance(NUDGE_FLOOR, Decimal)
++
++
++@pytest.mark.parametrize(
++    "amount, free, message",
++    [
++        ("49.99", False, "Add $0.01 for free shipping"),
++        ("50.00", True, "Free shipping"),
++        ("50.01", True, "Free shipping"),
++        ("50", True, "Free shipping"),
++        ("49.995", True, "Free shipping"),
++        ("49.994", False, "Add $0.01 for free shipping"),
++    ],
++)
++def test_threshold_is_inclusive_and_quantised(amount, free, message):
++    assert evaluate(Decimal(amount), "standard", "domestic") == {"free": free, "message": message}
++
++
++@pytest.mark.parametrize(
++    "amount, message",
++    [
++        ("42.5", "Add $7.50 for free shipping"),
++        ("40", "Add $10.00 for free shipping"),
++        ("35.00", "Add $15.00 for free shipping"),
++        ("35.01", "Add $14.99 for free shipping"),
++    ],
++)
++def test_nudge_message_in_band(amount, message):
++    r = evaluate(Decimal(amount), "standard", "domestic")
++    assert r == {"free": False, "message": message}
++
++
++@pytest.mark.parametrize("amount", ["0", "0.00", "20.00", "34.99", "34.994"])
++def test_no_message_below_floor(amount):
++    assert evaluate(Decimal(amount), "standard", "domestic") == {"free": False, "message": None}
++
++
++@pytest.mark.parametrize(
++    "method, region",
++    [("express", "domestic"), ("standard", "international"), ("express", "international")],
++)
++@pytest.mark.parametrize("amount", ["20.00", "42.50", "60.00"])
++def test_ineligible_method_or_region_is_never_free_and_has_no_message(method, region, amount):
++    assert evaluate(Decimal(amount), method, region) == {"free": False, "message": None}
+diff --git a/tests/test_totals_free_shipping.py b/tests/test_totals_free_shipping.py
+new file mode 100644
+index 0000000..9cd087e
+--- /dev/null
++++ b/tests/test_totals_free_shipping.py
+@@ -0,0 +1,300 @@
++"""Designed test cases for PAY-102 (free standard shipping on domestic orders of $50+),
++exercised through order_total(). Test cases: qe-artifacts/PAY-102/03-test-cases.json.
++
++Each test builds its own Cart in-test; no shared fixtures or external state.
++"""
++import re
++from decimal import Decimal
++
++import pytest
++
++from checkout.cart import Cart
++from checkout.shipping import shipping_cost
++from checkout.totals import order_total
++
++D = Decimal
++STD_RATE = D("4.99")
++NUDGE_RE = re.compile(r"^Add \$\d+\.\d{2} for free shipping$")
++MONEY_KEYS = ("subtotal", "discount", "shipping", "total", "shipping_rate")
++CONTRACT_KEYS = {"subtotal", "discount", "shipping", "total", "shipping_rate", "free_shipping", "shipping_message"}
++
++
++def cart_of(subtotal: str) -> Cart:
++    """A fresh cart with one line at `subtotal`, or an empty cart for 0.00."""
++    c = Cart()
++    if D(subtotal) != 0:
++        c.add("SKU-A", subtotal, 1)
++    return c
++
++
++# --- Step 2: core behaviour -------------------------------------------------------------
++
++def test_TC_001_domestic_standard_60_is_free():
++    c = Cart()
++    c.add("SKU-A", "60.00", 1)
++    r = order_total(c, method="standard", region="domestic", code="")
++    assert r["subtotal"] == D("60.00") and r["discount"] == D("0.00")
++    assert r["shipping"] == D("0.00")
++    assert r["total"] == D("60.00")
++    assert r["shipping_message"] == "Free shipping"
++    assert r["free_shipping"] is True and r["shipping_rate"] == D("4.99")
++    assert "promo_error" not in r
++
++
++@pytest.mark.parametrize(
++    "subtotal, shipping, total, free, message",
++    [
++        ("49.99", "4.99", "54.98", False, "Add $0.01 for free shipping"),
++        ("50.00", "0.00", "50.00", True, "Free shipping"),
++        ("50.01", "0.00", "50.01", True, "Free shipping"),
++    ],
++)
++def test_TC_002_threshold_boundary(subtotal, shipping, total, free, message):
++    r = order_total(cart_of(subtotal), "standard", "domestic", "")
++    assert r["shipping"] == D(shipping)
++    assert r["total"] == D(total)
++    assert r["free_shipping"] is free
++    assert r["shipping_message"] == message
++    assert r["shipping_rate"] == STD_RATE
++
++
++@pytest.mark.parametrize(
++    "subtotal, code, discount, total",
++    [
++        ("60.00", "SAVE15", "9.00", "51.00"),
++        ("55.56", "SAVE10", "5.56", "50.00"),
++    ],
++)
++def test_TC_004_promo_stays_at_or_above_threshold(subtotal, code, discount, total):
++    r = order_total(cart_of(subtotal), "standard", "domestic", code)
++    assert r["discount"] == D(discount)
++    assert r["shipping"] == D("0.00")
++    assert r["total"] == D(total)
++    assert r["free_shipping"] is True
++    assert r["shipping_message"] == "Free shipping"
++    assert r["shipping_rate"] == STD_RATE
++
++
++@pytest.mark.parametrize(
++    "subtotal, message, shipping, total",
++    [
++        ("42.50", "Add $7.50 for free shipping", "4.99", "47.49"),
++        ("40.00", "Add $10.00 for free shipping", "4.99", "44.99"),
++        ("49.99", "Add $0.01 for free shipping", "4.99", "54.98"),
++    ],
++)
++def test_TC_005_nudge_message_text(subtotal, message, shipping, total):
++    r = order_total(cart_of(subtotal), "standard", "domestic", "")
++    assert r["shipping_message"] == message
++    assert r["shipping_message"] == r["shipping_message"].strip()
++    assert NUDGE_RE.match(r["shipping_message"])
++    assert r["shipping"] == D(shipping)
++    assert r["total"] == D(total)
++    assert r["free_shipping"] is False
++
++
++@pytest.mark.parametrize(
++    "subtotal, total, message",
++    [
++        ("0.00", "4.99", None),
++        ("20.00", "24.99", None),
++        ("34.99", "39.98", None),
++        # Row 4 ASSUMES the $35.00 floor is inclusive (spec concern 2).
++        ("35.00", "39.99", "Add $15.00 for free shipping"),
++        ("35.01", "40.00", "Add $14.99 for free shipping"),
++    ],
++)
++def test_TC_006_nudge_floor_and_below_band(subtotal, total, message):
++    r = order_total(cart_of(subtotal), "standard", "domestic", "")
++    assert r["shipping"] == STD_RATE
++    assert r["total"] == D(total)
++    assert r["shipping_message"] == message
++    assert r["free_shipping"] is False
++    assert r["shipping_rate"] == STD_RATE
++
++
++@pytest.mark.parametrize(
++    "method, region, shipping, rate, total, free, message",
++    [
++        ("standard", "domestic", "0.00", "4.99", "60.00", True, "Free shipping"),
++        ("express", "domestic", "9.99", "9.99", "69.99", False, None),
++        ("standard", "international", "14.99", "14.99", "74.99", False, None),
++        ("express", "international", "29.99", "29.99", "89.99", False, None),
++    ],
++)
++def test_TC_007_method_region_matrix(method, region, shipping, rate, total, free, message):
++    r = order_total(cart_of("60.00"), method=method, region=region, code="")
++    assert r["shipping"] == D(shipping)
++    assert r["shipping_rate"] == D(rate)
++    assert r["total"] == D(total)
++    assert r["free_shipping"] is free
++    assert r["shipping_message"] == message
++    if (method, region) != ("standard", "domestic"):
++        assert r["shipping_message"] != "Free shipping"
++
++
++@pytest.mark.parametrize(
++    "subtotal, method, region, shipping, total",
++    [
++        ("42.50", "standard", "international", "14.99", "57.49"),
++        ("20.00", "standard", "international", "14.99", "34.99"),
++        ("42.50", "express", "international", "29.99", "72.49"),
++        # Row 4 ASSUMES no nudge for express (spec concern 3).
++        ("42.50", "express", "domestic", "9.99", "52.49"),
++    ],
++)
++def test_TC_008_no_nudge_for_ineligible(subtotal, method, region, shipping, total):
++    r = order_total(cart_of(subtotal), method=method, region=region, code="")
++    assert r["shipping_message"] is None
++    assert r["shipping"] == D(shipping)
++    assert r["total"] == D(total)
++    assert r["free_shipping"] is False
++
++
++# --- Step 3: promo interaction ----------------------------------------------------------
++
++@pytest.mark.parametrize(
++    "subtotal, code, discount, total, message",
++    [
++        ("52.00", "SAVE10", "5.20", "51.79", "Add $3.20 for free shipping"),
++        ("55.00", "SAVE10", "5.50", "54.49", "Add $0.50 for free shipping"),
++        ("58.00", "SAVE15", "8.70", "54.29", "Add $0.70 for free shipping"),
++    ],
++)
++def test_TC_003_promo_drops_below_threshold(subtotal, code, discount, total, message):
++    r = order_total(cart_of(subtotal), "standard", "domestic", code)
++    assert r["discount"] == D(discount)
++    assert r["shipping"] == STD_RATE
++    assert r["total"] == D(total)
++    assert r["shipping_message"] == message
++    assert r["free_shipping"] is False
++    assert r["shipping_rate"] == STD_RATE
++    assert "promo_error" not in r
++
++
++@pytest.mark.parametrize(
++    "subtotal, code, shipping, total, error, free, message",
++    [
++        ("55.00", "NOPE", "0.00", "55.00", "Code not recognised", True, "Free shipping"),
++        ("55.00", "OLD2020", "0.00", "55.00", "This code has expired", True, "Free shipping"),
++        ("50.00", "NOPE", "0.00", "50.00", "Code not recognised", True, "Free shipping"),
++        ("45.00", "NOPE", "4.99", "49.99", "Code not recognised", False, "Add $5.00 for free shipping"),
++    ],
++)
++def test_TC_011_invalid_promo_uses_undiscounted_total(subtotal, code, shipping, total, error, free, message):
++    r = order_total(cart_of(subtotal), "standard", "domestic", code)
++    assert r["discount"] == D("0.00")
++    assert r["shipping"] == D(shipping)
++    assert r["total"] == D(total)
++    assert r["promo_error"] == error
++    assert r["free_shipping"] is free
++    assert r["shipping_message"] == message
++
++
++@pytest.mark.parametrize(
++    "subtotal, code, discount, shipping, total, message",
++    [
++        ("52.00", " save10 ", "5.20", "4.99", "51.79", "Add $3.20 for free shipping"),
++        ("60.00", "save15", "9.00", "0.00", "51.00", "Free shipping"),
++    ],
++)
++def test_TC_012_promo_code_normalisation(subtotal, code, discount, shipping, total, message):
++    r = order_total(cart_of(subtotal), "standard", "domestic", code)
++    assert "promo_error" not in r
++    assert r["discount"] == D(discount)
++    assert r["shipping"] == D(shipping)
++    assert r["total"] == D(total)
++    assert r["shipping_message"] == message
++
++
++# --- Step 4: threshold edge cases -------------------------------------------------------
++
++def test_TC_009_recalculation_is_stateless():
++    c = Cart()
++
++    def check(subtotal, shipping, total, free, message):
++        r = order_total(c, "standard", "domestic", "")
++        assert r["subtotal"] == D(subtotal)
++        assert r["shipping"] == D(shipping)
++        assert r["total"] == D(total)
++        assert r["free_shipping"] is free
++        assert r["shipping_message"] == message
++
++    c.add("SKU-A", "30.00")
++    c.add("SKU-B", "25.00")
++    check("55.00", "0.00", "55.00", True, "Free shipping")            # step 1
++    c.remove("SKU-B")
++    check("30.00", "4.99", "34.99", False, None)                       # step 2
++    c.add("SKU-C", "15.00")
++    check("45.00", "4.99", "49.99", False, "Add $5.00 for free shipping")  # step 3
++    c.add("SKU-C", "15.00")
++    assert next(l for l in c.lines if l.sku == "SKU-C").qty == 2
++    check("60.00", "0.00", "60.00", True, "Free shipping")            # step 4
++    c.remove("SKU-C", 1)
++    check("45.00", "4.99", "49.99", False, "Add $5.00 for free shipping")  # step 5, no memory
++
++
++@pytest.mark.parametrize(
++    "subtotal, total, message",
++    [
++        ("45.01", "50.00", "Add $4.99 for free shipping"),
++        ("47.00", "51.99", "Add $3.00 for free shipping"),
++    ],
++)
++def test_TC_010_shipping_not_counted(subtotal, total, message):
++    # Shipping half of AC-9 only: the codebase has no tax calculation.
++    r = order_total(cart_of(subtotal), "standard", "domestic", "")
++    assert r["shipping"] == STD_RATE
++    assert r["free_shipping"] is False
++    assert r["total"] >= D("50.00")
++    assert r["total"] == D(total)
++    assert r["shipping_message"] == message
++
++
++@pytest.mark.parametrize(
++    "unit_price, qty, shipping, free, message",
++    [
++        # Row 1 depends on spec concern 8 (quantise ROUND_HALF_UP before comparison).
++        ("16.665", 3, "0.00", True, "Free shipping"),
++        ("49.994", 1, "4.99", False, "Add $0.01 for free shipping"),
++    ],
++)
++def test_TC_014_subcent_quantisation(unit_price, qty, shipping, free, message):
++    c = Cart()
++    c.add("SKU-A", unit_price, qty)
++    r = order_total(c, "standard", "domestic", "")
++    assert r["shipping"] == D(shipping)
++    assert r["free_shipping"] is free
++    assert r["shipping_message"] == message
++
++
++# --- Step 5: contract and error path ----------------------------------------------------
++
++@pytest.mark.parametrize("code", ["", "SAVE10"])
++@pytest.mark.parametrize(
++    "method, region",
++    [("standard", "domestic"), ("express", "domestic"), ("standard", "international"), ("express", "international")],
++)
++@pytest.mark.parametrize("subtotal", ["20.00", "42.50", "60.00"])
++def test_TC_013_result_contract(subtotal, method, region, code):
++    r = order_total(cart_of(subtotal), method=method, region=region, code=code)
++    assert CONTRACT_KEYS <= set(r)
++    assert r["shipping_rate"] == shipping_cost(method, region)
++    assert isinstance(r["free_shipping"], bool)
++    expected_free = (method, region) == ("standard", "domestic") and r["subtotal"] - r["discount"] >= D("50.00")
++    assert r["free_shipping"] is expected_free
++    if r["free_shipping"]:
++        assert r["shipping"] == D("0.00")
++    else:
++        assert r["shipping"] == r["shipping_rate"]
++    assert r["total"] == r["subtotal"] - r["discount"] + r["shipping"]
++    for key in MONEY_KEYS:
++        assert isinstance(r[key], Decimal), key
++    msg = r["shipping_message"]
++    assert msg is None or msg == "Free shipping" or NUDGE_RE.match(msg)
++
++
++@pytest.mark.parametrize("method, region", [("overnight", "domestic"), ("standard", "mars")])
++def test_TC_015_unknown_rate_still_raises(method, region):
++    with pytest.raises(ValueError, match=re.escape(f"no rate for {method}/{region}")):
++        order_total(cart_of("60.00"), method=method, region=region, code="")
