@@ -362,6 +362,27 @@ class EvalAgreement(TmpMixin, unittest.TestCase):
         self.assertIn("agreement", out)
 
 
+class CostEstimate(unittest.TestCase):
+    script = ROOT / "tools/cost_estimate.py"
+
+    def totals(self, *args):
+        code, out = run(self.script, *args)
+        self.assertEqual(code, 0, out)
+        lines = [l for l in out.splitlines() if l.startswith("Total per")]
+        return [[float(x) for x in l.split()[-3:]] for l in lines]
+
+    def test_defaults_match_measured_demo_costs(self):
+        per_story, per_month = self.totals()
+        self.assertAlmostEqual(per_story[0], 5.92, places=2)   # measured column
+        self.assertLessEqual(per_story[0], per_story[1])       # low >= measured
+        self.assertLessEqual(per_story[1], per_story[2])       # high >= low
+
+    def test_fewer_reviews_costs_less(self):
+        three = self.totals("--reviews", "3")[0][0]
+        one = self.totals("--reviews", "1")[0][0]
+        self.assertAlmostEqual(three - one, 2 * 0.56, places=2)
+
+
 class SchemasValidate(unittest.TestCase):
     script = QE / "shared/scripts/validate.py"
 

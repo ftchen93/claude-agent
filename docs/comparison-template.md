@@ -15,8 +15,9 @@ system names or data into anything outside the company environment.
 
 ## How to fill it in with company Claude
 
-Open a session in the company repo that holds the company implementation, with this repo
-cloned next to it, and give Claude a prompt like:
+The full prompt, with setup steps, is in [`comparison-prompt.md`](comparison-prompt.md).
+The short version: open a session in the company repo that holds the company
+implementation, with this repo cloned next to it, and give Claude a prompt like:
 
 ```
 Compare our QE/SDLC implementation in <path> with the reference in <path-to-this-repo>.

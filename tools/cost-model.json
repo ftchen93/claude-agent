@@ -1,0 +1,29 @@
+{
+  "_about": "Per-run costs in USD, measured with Claude Code 2.1.x in Nov 2026 (the total_cost_usd each headless run reports, at API rates). 'measured' values come from demo/reference-run and the agent tests in docs/lessons-learned.md. 'estimated' values were not measured and are marked. real_repo_multiplier is an ASSUMPTION for real codebases (larger specs, diffs, logs), not a measurement: replace it with your own pilot numbers.",
+  "steps": {
+    "intent":          {"phase": "Plan",     "cost": 0.68, "basis": "measured", "real_repo_multiplier": [1.0, 1.5]},
+    "quality_gate":    {"phase": "Plan",     "cost": 0.40, "basis": "measured", "real_repo_multiplier": [1.0, 1.2]},
+    "spec":            {"phase": "Design",   "cost": 0.53, "basis": "measured", "real_repo_multiplier": [1.5, 3.0]},
+    "test_design":     {"phase": "Design",   "cost": 0.72, "basis": "measured", "real_repo_multiplier": [1.0, 2.0]},
+    "dor_check":       {"phase": "Design",   "cost": 0.25, "basis": "estimated", "real_repo_multiplier": [1.0, 1.5]},
+    "plan":            {"phase": "Build",    "cost": 0.61, "basis": "measured", "real_repo_multiplier": [1.5, 3.0]},
+    "implement":       {"phase": "Build",    "cost": 0.77, "basis": "measured", "real_repo_multiplier": [2.0, 6.0]},
+    "verify":          {"phase": "Build",    "cost": 0.08, "basis": "measured", "real_repo_multiplier": [1.0, 3.0]},
+    "pr_review":       {"phase": "Review",   "cost": 0.56, "basis": "measured", "real_repo_multiplier": [1.5, 4.0]},
+    "dod_check":       {"phase": "Review",   "cost": 0.20, "basis": "estimated", "real_repo_multiplier": [1.0, 1.5]},
+    "triage":          {"phase": "Pipeline", "cost": 0.15, "basis": "measured", "real_repo_multiplier": [1.5, 4.0]},
+    "self_heal":       {"phase": "Pipeline", "cost": 0.32, "basis": "measured", "real_repo_multiplier": [1.5, 3.0]},
+    "defect":          {"phase": "Pipeline", "cost": 0.36, "basis": "measured", "real_repo_multiplier": [1.0, 1.5]},
+    "eval_case_run":   {"phase": "Evals",    "cost": 0.30, "basis": "measured", "real_repo_multiplier": [1.0, 1.0]}
+  },
+  "defaults": {
+    "stories_per_month": 40,
+    "pr_reviews_per_story": 3,
+    "failed_pipeline_runs_per_month": 30,
+    "self_heal_share_of_failed_runs": 0.2,
+    "defects_per_month": 10,
+    "eval_cases": 25,
+    "eval_runs_per_case": 3,
+    "eval_suite_runs_per_month": 4
+  }
+}

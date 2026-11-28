@@ -20,9 +20,12 @@ To learn and build claude agent
   headlessly on a new feature, a walkthrough, and the outputs of a full reference run ($4.86).
 - [`qe-workflow/evals/calibration/`](qe-workflow/evals/calibration/README.md): 25 invented
   stories for a QE to score, which turn the scores into calibrated eval cases.
-- [`docs/comparison-template.md`](docs/comparison-template.md) and
-  [`docs/lessons-learned.md`](docs/lessons-learned.md): for comparing with another
-  implementation.
+- For comparing with another implementation:
+  [`docs/comparison-prompt.md`](docs/comparison-prompt.md) (the prompt to use),
+  [`docs/comparison-template.md`](docs/comparison-template.md),
+  [`docs/lessons-learned.md`](docs/lessons-learned.md) and
+  [`docs/cost-estimate.md`](docs/cost-estimate.md) (cost per phase; recalculate with
+  `tools/cost_estimate.py`).
 - `tests/`: unit tests for every deterministic script, run by `.github/workflows/plugin-ci.yml`.
 - `.claude-plugin/marketplace.json`: makes this repo installable as a plugin marketplace
   (both plugins).
