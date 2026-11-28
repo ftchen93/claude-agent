@@ -5,6 +5,9 @@ to compare the company's QE/SDLC implementation with this repo, using
 [`comparison-template.md`](comparison-template.md), and to write the results **only inside
 the company repo**.
 
+For the full step-by-step process (permissions, setup, checking the results, bringing
+ideas back), see [`company-comparison-guide.md`](company-comparison-guide.md).
+
 ## Setup (once)
 
 1. In the company environment, clone this repo next to the company implementation, for

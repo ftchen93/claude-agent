@@ -21,6 +21,7 @@ To learn and build claude agent
 - [`qe-workflow/evals/calibration/`](qe-workflow/evals/calibration/README.md): 25 invented
   stories for a QE to score, which turn the scores into calibrated eval cases.
 - For comparing with another implementation:
+  [`docs/company-comparison-guide.md`](docs/company-comparison-guide.md) (step-by-step guide),
   [`docs/comparison-prompt.md`](docs/comparison-prompt.md) (the prompt to use),
   [`docs/comparison-template.md`](docs/comparison-template.md),
   [`docs/lessons-learned.md`](docs/lessons-learned.md) and
