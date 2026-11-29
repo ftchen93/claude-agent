@@ -11,6 +11,8 @@ To learn and build claude agent
 - [`docs/qe-gap-analysis-and-revised-flow.md`](docs/qe-gap-analysis-and-revised-flow.md): gap analysis of the QE workflow against the playbook, with a revised flow, change backlog, metrics and rollout.
 - [`docs/agent-concepts-mapping.md`](docs/agent-concepts-mapping.md): how skills, agents and plugins map to classic agent development concepts (prompting, context, RAG, tools, memory, orchestration).
 - [`docs/comparison-safety-and-adoption.md`](docs/comparison-safety-and-adoption.md): how to compare with a company implementation safely, and how far to adopt the AI-native SDLC.
+- [`docs/explaining-the-idea.md`](docs/explaining-the-idea.md): how to explain the idea to
+  technical and non-technical colleagues, and how to retell your own demo.
 - [`docs/references/ai-native-sdlc-playbook.md`](docs/references/ai-native-sdlc-playbook.md): reference notes on Anthropic's *AI-native SDLC playbook*, with a map to `qe-workflow`.
 - [`dev-workflow/`](dev-workflow/README.md): Claude Code plugin with the development-side
   SDLC skills that pair with `qe-workflow`: intent capture, requirements and design spec,
