@@ -1,0 +1,94 @@
+{
+  "story_id": "PAY-102",
+  "decided_by": "skill",
+  "criteria": [
+    {
+      "id": "role_and_value",
+      "score": 4,
+      "evidence": "\"As a domestic shopper, I want free standard shipping once my items reach $50, so that shipping cost doesn't put me off completing the order.\" Measurable value: \"Average order value over the first month after release rises from about $38 to over $45.\""
+    },
+    {
+      "id": "acceptance_criteria",
+      "score": 3,
+      "evidence": "AC-1..AC-9 are Given/When/Then and cover the happy path (AC-1), the inclusive $50.00 boundary (AC-2), promo-discount edge (AC-3), nudge (AC-4/AC-5), express (AC-6), international (AC-7), recalculation on item removal (AC-8) and shipping/tax exclusion (AC-9). Gaps: AC-4 says \"between $35 and $50\" while AC-5 says \"below $35\", leaving exactly $35.00 undefined (Open questions: \"Is $35 inclusive...?\"); no AC for an invalid/expired promo code (only an \"Assumption (to confirm)\"); no AC for the nudge with express shipping; no AC for a failed carrier rate lookup.",
+      "question_for_author": "Does an item total of exactly $35.00 show the \"Add $15.00 for free shipping\" message, and should there be ACs for an invalid/expired promo code, the nudge when express is chosen, and a failed rate lookup on a qualifying order?"
+    },
+    {
+      "id": "testability",
+      "score": 3,
+      "evidence": "Outcomes are observable and asserted with exact values and strings: \"shipping is $0.00 and the order summary says \\\"Free shipping\\\"\", \"Add $X.XX for free shipping\" with worked example \"$42.50 shows \\\"Add $7.50 for free shipping\\\"\". No unquantified adjectives in the ACs. Minor ambiguity: the $35.00 boundary and whether the nudge appears for express/international (AC-7 only says no \"Free shipping\" message).",
+      "question_for_author": "For international and express orders in the $35-$50 range, should the assertion be that no \"Add $X.XX for free shipping\" message is shown?"
+    },
+    {
+      "id": "business_rules_and_data",
+      "score": 3,
+      "evidence": "\"Threshold: item total after any promo code discount, $50.00 or more. Shipping and tax are excluded\"; \"Applies to standard shipping on domestic orders only. Express is never free. International orders are excluded entirely.\"; \"Money is Decimal, rounded ROUND_HALF_UP to 2 decimals\"; exact display texts given. Gaps: error handling when \"the carrier rates lookup has no rate (today it raises an error)\" is unresolved; invalid-promo rule is only an assumption; threshold configurability and returns handling are open.",
+      "question_for_author": "When the carrier rate lookup fails for an order that qualifies for free shipping, should checkout complete at $0.00 or show an error, and is the invalid/expired promo rule (threshold on undiscounted total) confirmed?"
+    },
+    {
+      "id": "scope_clarity",
+      "score": 3,
+      "evidence": "Explicit \"Out of scope\" list (carrier rate changes, free express, international) and in-scope rules (domestic standard shipping, order summary). Not stated: sizing to one sprint, whether all domestic customers/channels are included (\"Is the offer for all domestic customers, or only certain segments or channels?\"), and whether returns are in scope.",
+      "question_for_author": "Is the offer for all domestic customers and channels, and are returns of free-shipping orders explicitly out of scope for this story?"
+    },
+    {
+      "id": "dependencies_and_assumptions",
+      "score": 3,
+      "evidence": "\"Depends on PAY-101 promo codes: the discount must be known before the threshold check.\"; constraint that generated `rates.py` must not be edited; assumption on invalid promo codes; assumption that AOV is available from existing analytics. Gaps: PAY-101 delivery status unknown (\"Has PAY-101 ... been delivered?\") and feature flag / launch date open (\"Is there a start date, end date or feature flag for the offer?\").",
+      "question_for_author": "Has PAY-101 been delivered, and will the offer be behind a feature flag or have a fixed start/end date?"
+    },
+    {
+      "id": "non_functional",
+      "score": 1,
+      "evidence": "Non-functional expectations appear only as an open question: \"should screen readers announce the 'Free shipping' and nudge messages, should the shipping discount be logged for audit, and is there a target for how fast the summary recalculates?\" Nothing is stated as a requirement.",
+      "question_for_author": "Must the \"Free shipping\" and nudge messages be announced to screen readers (e.g. aria-live), must the shipping discount be logged for audit, and what is the recalculation time target, if any?"
+    },
+    {
+      "id": "ux_reference",
+      "score": 2,
+      "evidence": "UI texts are specified (\"Free shipping\", \"Add $X.XX for free shipping\") and the location is \"order summary\", but there is no mockup or design link: \"Is there a mockup showing where 'Free shipping' and the nudge appear in the order summary (and in the cart, if at all)? Should the nudge update live as items change?\"",
+      "question_for_author": "Can you link a mockup showing where \"Free shipping\" and the nudge appear (order summary only, or the cart too), and confirm whether the nudge updates live as items change?"
+    }
+  ],
+  "acceptance_criteria_extracted": [
+    {
+      "id": "AC-1",
+      "text": "Given a domestic order with standard shipping whose item total after promo discount is $50.00 or more, when the order total is calculated, then shipping is $0.00 and the order summary says \"Free shipping\"."
+    },
+    {
+      "id": "AC-2",
+      "text": "Given a domestic order with standard shipping whose item total after promo discount is exactly $50.00, when the order total is calculated, then shipping is $0.00 (the threshold is inclusive: \"$50 or more\")."
+    },
+    {
+      "id": "AC-3",
+      "text": "Given a domestic order whose item total is $50.00 or more before the promo code but below $50.00 after the promo discount, when the order total is calculated, then the normal standard shipping rate is charged."
+    },
+    {
+      "id": "AC-4",
+      "text": "Given a domestic order with standard shipping whose item total after promo discount is between $35 and $50 (below $50.00), when the order summary is shown, then it charges the normal standard rate and says \"Add $X.XX for free shipping\", where X.XX is $50.00 minus the item total after discount (for example, $42.50 shows \"Add $7.50 for free shipping\")."
+    },
+    {
+      "id": "AC-5",
+      "text": "Given a domestic order with standard shipping whose item total after promo discount is below $35, when the order summary is shown, then the normal standard rate is charged and no free-shipping message is shown."
+    },
+    {
+      "id": "AC-6",
+      "text": "Given a domestic order with an item total after discount of $50.00 or more, when the customer chooses express shipping, then the normal express rate is charged (\"Express shipping is never free\")."
+    },
+    {
+      "id": "AC-7",
+      "text": "Given an international order with any item total, when the order total is calculated, then the normal international rate is charged and no \"Free shipping\" message is shown."
+    },
+    {
+      "id": "AC-8",
+      "text": "Given a domestic standard order that qualified for free shipping, when the customer removes items so the item total after discount drops below $50.00, then the order is recalculated with the normal standard rate and \"Free shipping\" is no longer shown."
+    },
+    {
+      "id": "AC-9",
+      "text": "Given a domestic order with an item total under $50.00 that would reach $50.00 only if shipping or tax were added, when the order total is calculated, then the normal standard rate is charged (shipping and tax don't count towards the threshold)."
+    }
+  ],
+  "total_score": 73.8,
+  "decision": "pass",
+  "hard_fail_reasons": []
+}

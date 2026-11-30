@@ -1,0 +1,23 @@
+{
+  "run_id": "demo-1",
+  "build": "787c767",
+  "failures": [
+    {
+      "test": "tests/test_promo.py::test_TC_002_rounds_half_up",
+      "tc_id": "TC-002",
+      "category": "product_bug",
+      "sub_type": "none",
+      "confidence": "high",
+      "error_signature": "AssertionError: Decimal('2.00') == Decimal('2.01') @ tests/test_promo.py:11",
+      "evidence": "SAVE10 on 20.05 gives discount 2.005. Expected 2.01 (round half up), got 2.00. The only failure in 98 tests, so it is not an outage or a wide breakage. Build 787c767 ('refactor: tidy promo rounding') changed src/checkout/promo.py from ROUND_HALF_UP to ROUND_HALF_EVEN, which rounds 2.005 to 2.00. The test name and expectation match the half-up rule, and the other promo and free-shipping tests pass. No retry or history data was available, so flakiness was not assessed, but the failure is deterministic and tied to the commit.",
+      "route": "defect-raising"
+    }
+  ],
+  "summary": {
+    "total": 98,
+    "passed": 97,
+    "failed": 1,
+    "by_category": { "product_bug": 1, "test_bug": 0, "environment": 0, "flaky": 0, "test_data": 0 },
+    "self_heal_eligible": 0
+  }
+}

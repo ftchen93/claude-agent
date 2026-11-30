@@ -1,0 +1,27 @@
+787c767 refactor: tidy promo rounding (introduces a bug, for the demo)
+
+ src/checkout/promo.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+commit 787c7675b278961e2c05bf76e700d9a8cfcb7f3e
+Author: demo <demo@example.com>
+Date:   Sat Nov 28 15:15:43 2026 +0000
+
+    refactor: tidy promo rounding (introduces a bug, for the demo)
+
+diff --git a/src/checkout/promo.py b/src/checkout/promo.py
+index 8502828..c2117d5 100644
+--- a/src/checkout/promo.py
++++ b/src/checkout/promo.py
+@@ -1,4 +1,4 @@
+-from decimal import Decimal, ROUND_HALF_UP
++from decimal import Decimal, ROUND_HALF_EVEN
+ 
+ MIN_SPEND = Decimal("20.00")
+ 
+@@ -16,5 +16,5 @@ def apply_code(subtotal: Decimal, code: str) -> dict:
+         return {"error": "This code has expired", "discount": Decimal("0.00")}
+     if subtotal < MIN_SPEND:
+         return {"error": "Minimum spend $20", "discount": Decimal("0.00")}
+-    discount = (subtotal * pct / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
++    discount = (subtotal * pct / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+     return {"code": code, "discount": discount}

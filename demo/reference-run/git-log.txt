@@ -1,0 +1,7 @@
+* 787c767 refactor: tidy promo rounding (introduces a bug, for the demo)
+* c52736e PAY-102: free standard shipping over $50
+* 174d7be PAY-102: engineer accepts plan.md (SIMULATED for demo)
+* 3660f42 PAY-102: test design
+* f141500 PAY-102: PO accepts spec.md (SIMULATED for demo)
+* 5a614a2 PAY-102: PO accepts intent.md (SIMULATED for demo)
+* cbd9e19 shop-checkout demo: initial state

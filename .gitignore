@@ -1,3 +1,5 @@
 __pycache__/
 *.pyc
 qe-workflow/evals/**/out/
+qe-workflow/evals/calibration/out/
+demo/**/test-results/

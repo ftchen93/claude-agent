@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run the us-quality-gate skill headlessly on every eval case.
-# Usage: ./run_skill.sh <out-dir> [runs-per-case]
+# Usage: [CASES_DIR=<dir>] ./run_skill.sh <out-dir> [runs-per-case]
+# CASES_DIR defaults to the starter cases next to this script; set it to
+# qe-workflow/evals/calibration/cases to run your scored calibration set.
 # Each run happens in its own work dir: <out-dir>/<case>/run-<n>/
 # Then score the results:  python3 run_eval.py <out-dir>
 set -euo pipefail
@@ -11,7 +13,8 @@ PLUGIN="$(cd "$HERE/../.." && pwd)"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 
-for case_dir in "$HERE"/cases/*/; do
+CASES="${CASES_DIR:-$HERE/cases}"
+for case_dir in "$CASES"/*/; do
   name="$(basename "$case_dir")"
   for n in $(seq 1 "$RUNS"); do
     work="$OUT/$name/run-$n"
@@ -23,6 +26,6 @@ for case_dir in "$HERE"/cases/*/; do
       --plugin-dir "$PLUGIN" \
       --permission-mode acceptEdits \
       --allowedTools "Read,Write,Edit,Bash(python3:*)" \
-      > "$work/transcript.txt" 2>&1) || echo "   (claude exited non-zero; see $work/transcript.txt)"
+      < /dev/null > "$work/transcript.txt" 2>&1) || echo "   (claude exited non-zero; see $work/transcript.txt)"
   done
 done

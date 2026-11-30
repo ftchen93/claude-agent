@@ -1,0 +1,450 @@
+{
+  "story_id": "PAY-102",
+  "source": "sdlc/PAY-102/spec.md",
+  "generated": "2026-11-28",
+  "notes": [
+    "Carrier rates used in expectations come from src/checkout/rates.py: standard/domestic 4.99, express/domestic 9.99, standard/international 14.99, express/international 29.99.",
+    "All money assertions are Decimal equality, never float. 'qualifying' = cart.subtotal() - applied promo discount.",
+    "Carts are built in-test (Cart.add), no shared fixtures. Where only the subtotal matters, a single line with unit_price = the amount and qty 1 is used.",
+    "suggested_layer is the lowest layer that proves the behaviour. Boundary and decision-table cases on the rule itself can run against both free_shipping.evaluate() and order_total(); the expectations here are stated at the order_total() level."
+  ],
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "title": "Domestic standard order of $60.00 (no promo) gets free shipping",
+      "covers": ["AC-1", "AC-11"],
+      "type": "functional",
+      "technique": "Equivalence partitioning (qualifying partition, >= $50.00)",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "No promo code"],
+      "test_data": ["Cart: SKU-A unit_price '60.00' qty 1", "method='standard', region='domestic', code=''"],
+      "steps": [
+        "Add SKU-A at 60.00 x1 to the cart",
+        "Call order_total(cart, method='standard', region='domestic', code='')"
+      ],
+      "expected": [
+        "subtotal == Decimal('60.00') and discount == Decimal('0.00')",
+        "shipping == Decimal('0.00')",
+        "total == Decimal('60.00') (excludes shipping)",
+        "shipping_message == 'Free shipping'",
+        "free_shipping is True and shipping_rate == Decimal('4.99')",
+        "No promo_error key in the result"
+      ]
+    },
+    {
+      "id": "TC-002",
+      "title": "Free-shipping threshold boundary ($49.99 / $50.00 / $50.01), inclusive at $50.00",
+      "covers": ["AC-1", "AC-2", "AC-4"],
+      "type": "boundary",
+      "technique": "Boundary value analysis on the qualifying amount (data table)",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "No promo code", "method='standard', region='domestic'"],
+      "test_data": [
+        "Row 1: subtotal 49.99 -> shipping 4.99, total 54.98, free_shipping False, message 'Add $0.01 for free shipping'",
+        "Row 2: subtotal 50.00 -> shipping 0.00, total 50.00, free_shipping True, message 'Free shipping'",
+        "Row 3: subtotal 50.01 -> shipping 0.00, total 50.01, free_shipping True, message 'Free shipping'"
+      ],
+      "steps": [
+        "For each row, build a cart with one line at the row's subtotal, qty 1",
+        "Call order_total(cart, 'standard', 'domestic', '')"
+      ],
+      "expected": [
+        "shipping, total, free_shipping and shipping_message match the row exactly",
+        "shipping_rate == Decimal('4.99') in every row"
+      ]
+    },
+    {
+      "id": "TC-003",
+      "title": "Promo discount takes a $50+ cart below the threshold: standard rate is charged",
+      "covers": ["AC-3", "AC-4"],
+      "type": "functional",
+      "technique": "Decision table (pre-discount >= 50, post-discount < 50) with data table",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "method='standard', region='domestic'", "promo.py codes SAVE10 (10%) and SAVE15 (15%) active"],
+      "test_data": [
+        "Row 1: subtotal 52.00, code SAVE10 -> discount 5.20, qualifying 46.80, shipping 4.99, total 51.79, message 'Add $3.20 for free shipping'",
+        "Row 2: subtotal 55.00, code SAVE10 -> discount 5.50, qualifying 49.50, shipping 4.99, total 54.49, message 'Add $0.50 for free shipping'",
+        "Row 3: subtotal 58.00, code SAVE15 -> discount 8.70, qualifying 49.30, shipping 4.99, total 54.29, message 'Add $0.70 for free shipping'"
+      ],
+      "steps": [
+        "For each row, build a cart with one line at the row's subtotal",
+        "Call order_total(cart, 'standard', 'domestic', code=<row code>)"
+      ],
+      "expected": [
+        "discount, shipping, total and shipping_message match the row exactly",
+        "free_shipping is False and shipping_rate == Decimal('4.99')",
+        "No promo_error key in the result"
+      ]
+    },
+    {
+      "id": "TC-004",
+      "title": "Promo discount leaves the cart at or above $50.00: free shipping still applies",
+      "covers": ["AC-1", "AC-2"],
+      "type": "functional",
+      "technique": "Decision table (post-discount >= 50) incl. exact $50.00 after discount",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "method='standard', region='domestic'"],
+      "test_data": [
+        "Row 1: subtotal 60.00, code SAVE15 -> discount 9.00, qualifying 51.00, shipping 0.00, total 51.00",
+        "Row 2: subtotal 55.56, code SAVE10 -> discount 5.56 (5.556 ROUND_HALF_UP), qualifying 50.00, shipping 0.00, total 50.00"
+      ],
+      "steps": [
+        "For each row, build a cart with one line at the row's subtotal",
+        "Call order_total(cart, 'standard', 'domestic', code=<row code>)"
+      ],
+      "expected": [
+        "discount, shipping and total match the row exactly",
+        "free_shipping is True, shipping_message == 'Free shipping', shipping_rate == Decimal('4.99')"
+      ]
+    },
+    {
+      "id": "TC-005",
+      "title": "Nudge message text and amount inside the $35-$50 band",
+      "covers": ["AC-4"],
+      "type": "functional",
+      "technique": "Equivalence partitioning (nudge band) + exact string/format check",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "No promo code", "method='standard', region='domestic'"],
+      "test_data": [
+        "Row 1: subtotal 42.50 -> message 'Add $7.50 for free shipping', shipping 4.99, total 47.49",
+        "Row 2: subtotal 40.00 -> message 'Add $10.00 for free shipping', shipping 4.99, total 44.99",
+        "Row 3: subtotal 49.99 -> message 'Add $0.01 for free shipping', shipping 4.99, total 54.98"
+      ],
+      "steps": [
+        "For each row, build a cart with one line at the row's subtotal",
+        "Call order_total(cart, 'standard', 'domestic', '')"
+      ],
+      "expected": [
+        "shipping_message equals the row's string exactly (dollar sign, 2 decimals, no trailing spaces)",
+        "shipping and total match the row; free_shipping is False"
+      ]
+    },
+    {
+      "id": "TC-006",
+      "title": "Nudge floor boundary and below-band partition: no message under $35.00",
+      "covers": ["AC-4", "AC-5"],
+      "type": "boundary",
+      "technique": "Boundary value analysis on nudge floor ($34.99/$35.00/$35.01) + equivalence partition below band",
+      "priority": "P2",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "No promo code", "method='standard', region='domestic'"],
+      "test_data": [
+        "Row 1: subtotal 0.00 (empty cart) -> shipping 4.99, total 4.99, message None",
+        "Row 2: subtotal 20.00 -> shipping 4.99, total 24.99, message None",
+        "Row 3: subtotal 34.99 -> shipping 4.99, total 39.98, message None",
+        "Row 4: subtotal 35.00 -> shipping 4.99, total 39.99, message 'Add $15.00 for free shipping' (ASSUMED inclusive, pending concern 2)",
+        "Row 5: subtotal 35.01 -> shipping 4.99, total 40.00, message 'Add $14.99 for free shipping'"
+      ],
+      "steps": [
+        "For each row, build the cart (no lines for Row 1, otherwise one line at the row's subtotal)",
+        "Call order_total(cart, 'standard', 'domestic', '')"
+      ],
+      "expected": [
+        "shipping, total and shipping_message match the row exactly",
+        "free_shipping is False and shipping_rate == Decimal('4.99') in every row",
+        "Row 4 expectation must be re-confirmed once concern 2 ($35.00 inclusive?) is decided"
+      ]
+    },
+    {
+      "id": "TC-007",
+      "title": "Method x region matrix at a qualifying amount: only standard/domestic is free",
+      "covers": ["AC-6", "AC-7", "AC-11"],
+      "type": "functional",
+      "technique": "Decision table (method {standard, express} x region {domestic, international})",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "No promo code"],
+      "test_data": [
+        "Cart subtotal 60.00 in all rows",
+        "Row 1: standard/domestic -> shipping 0.00, shipping_rate 4.99, total 60.00, free True, message 'Free shipping'",
+        "Row 2: express/domestic -> shipping 9.99, shipping_rate 9.99, total 69.99, free False, message None",
+        "Row 3: standard/international -> shipping 14.99, shipping_rate 14.99, total 74.99, free False, message None",
+        "Row 4: express/international -> shipping 29.99, shipping_rate 29.99, total 89.99, free False, message None"
+      ],
+      "steps": [
+        "Build a cart with one line at 60.00",
+        "For each row, call order_total(cart, method=<row method>, region=<row region>, code='')"
+      ],
+      "expected": [
+        "shipping, shipping_rate, total, free_shipping and shipping_message match the row exactly",
+        "'Free shipping' never appears for express or international"
+      ]
+    },
+    {
+      "id": "TC-008",
+      "title": "No nudge for international (and express, assumed) orders in the $35-$50 band",
+      "covers": ["AC-7", "AC-4"],
+      "type": "negative",
+      "technique": "Equivalence partitioning (non-eligible method/region in nudge band)",
+      "priority": "P2",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "No promo code"],
+      "test_data": [
+        "Row 1: subtotal 42.50, standard/international -> shipping 14.99, total 57.49, message None",
+        "Row 2: subtotal 20.00, standard/international -> shipping 14.99, total 34.99, message None",
+        "Row 3: subtotal 42.50, express/international -> shipping 29.99, total 72.49, message None",
+        "Row 4: subtotal 42.50, express/domestic -> shipping 9.99, total 52.49, message None (ASSUMED no express nudge, pending concern 3)"
+      ],
+      "steps": [
+        "For each row, build a cart with one line at the row's subtotal",
+        "Call order_total(cart, method=<row method>, region=<row region>, code='')"
+      ],
+      "expected": [
+        "shipping_message is None in every row (neither 'Free shipping' nor 'Add $X.XX for free shipping')",
+        "shipping and total match the row; free_shipping is False",
+        "Row 4 expectation must be re-confirmed once concern 3 is decided"
+      ]
+    },
+    {
+      "id": "TC-009",
+      "title": "Recalculation after cart changes: free shipping is removed and re-applied statelessly",
+      "covers": ["AC-8", "AC-1", "AC-4", "AC-5"],
+      "type": "functional",
+      "technique": "State transition (qualifying -> below band -> nudge band -> qualifying)",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "No promo code", "method='standard', region='domestic'"],
+      "test_data": ["SKU-A 30.00, SKU-B 25.00, SKU-C 15.00 (qty 1 each unless stated)"],
+      "steps": [
+        "Add SKU-A and SKU-B; call order_total (subtotal 55.00)",
+        "cart.remove('SKU-B'); call order_total again (subtotal 30.00)",
+        "Add SKU-C; call order_total (subtotal 45.00)",
+        "Add SKU-C again (qty becomes 2); call order_total (subtotal 60.00)",
+        "cart.remove('SKU-C', 1); call order_total (subtotal 45.00)"
+      ],
+      "expected": [
+        "Step 1: shipping 0.00, total 55.00, free_shipping True, message 'Free shipping'",
+        "Step 2: shipping 4.99, total 34.99, free_shipping False, message None",
+        "Step 3: shipping 4.99, total 49.99, free_shipping False, message 'Add $5.00 for free shipping'",
+        "Step 4: shipping 0.00, total 60.00, free_shipping True, message 'Free shipping'",
+        "Step 5: shipping 4.99, total 49.99, free_shipping False, message 'Add $5.00 for free shipping' (no memory of step 4)"
+      ]
+    },
+    {
+      "id": "TC-010",
+      "title": "Shipping does not count towards the threshold",
+      "covers": ["AC-9"],
+      "type": "negative",
+      "technique": "Equivalence partitioning (item total < 50 but item total + shipping >= 50)",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "No promo code", "method='standard', region='domestic'"],
+      "test_data": [
+        "Row 1: subtotal 45.01 (45.01 + 4.99 = 50.00) -> shipping 4.99, total 50.00, message 'Add $4.99 for free shipping'",
+        "Row 2: subtotal 47.00 (47.00 + 4.99 = 51.99) -> shipping 4.99, total 51.99, message 'Add $3.00 for free shipping'"
+      ],
+      "steps": [
+        "For each row, build a cart with one line at the row's subtotal",
+        "Call order_total(cart, 'standard', 'domestic', '')"
+      ],
+      "expected": [
+        "shipping == Decimal('4.99') and free_shipping is False although total >= 50.00",
+        "total and shipping_message match the row exactly",
+        "Tax part of AC-9 is not testable here: the codebase has no tax calculation (see open questions)"
+      ]
+    },
+    {
+      "id": "TC-011",
+      "title": "Invalid or expired promo on a $50+ cart: undiscounted threshold, free shipping, error still returned",
+      "covers": ["AC-10", "AC-1"],
+      "type": "negative",
+      "technique": "Equivalence partitioning on promo validity (unrecognised, expired); pending PO confirmation of AC-10 (concern 5)",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "method='standard', region='domestic'"],
+      "test_data": [
+        "Row 1: subtotal 55.00, code 'NOPE' -> discount 0.00, shipping 0.00, total 55.00, promo_error 'Code not recognised'",
+        "Row 2: subtotal 55.00, code 'OLD2020' -> discount 0.00, shipping 0.00, total 55.00, promo_error 'This code has expired'",
+        "Row 3: subtotal 50.00, code 'NOPE' -> discount 0.00, shipping 0.00, total 50.00, promo_error 'Code not recognised'",
+        "Row 4: subtotal 45.00, code 'NOPE' -> discount 0.00, shipping 4.99, total 49.99, promo_error 'Code not recognised', message 'Add $5.00 for free shipping'"
+      ],
+      "steps": [
+        "For each row, build a cart with one line at the row's subtotal",
+        "Call order_total(cart, 'standard', 'domestic', code=<row code>)"
+      ],
+      "expected": [
+        "discount, shipping, total and promo_error match the row exactly",
+        "Rows 1-3: free_shipping True and shipping_message 'Free shipping'",
+        "Row 4: free_shipping False",
+        "Below-minimum-spend error cannot occur on a $50+ cart (MIN_SPEND is $20), so it is not exercised"
+      ]
+    },
+    {
+      "id": "TC-012",
+      "title": "Promo code normalisation (lowercase / surrounding whitespace) feeds the qualifying amount",
+      "covers": ["AC-3", "AC-1"],
+      "type": "functional",
+      "technique": "Equivalence partitioning on code formatting",
+      "priority": "P2",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "method='standard', region='domestic'"],
+      "test_data": [
+        "Row 1: subtotal 52.00, code ' save10 ' -> discount 5.20, shipping 4.99, total 51.79, message 'Add $3.20 for free shipping'",
+        "Row 2: subtotal 60.00, code 'save15' -> discount 9.00, shipping 0.00, total 51.00, message 'Free shipping'"
+      ],
+      "steps": [
+        "For each row, build a cart with one line at the row's subtotal",
+        "Call order_total(cart, 'standard', 'domestic', code=<row code>)"
+      ],
+      "expected": [
+        "The code is applied (no promo_error) and discount matches the row",
+        "shipping, total and shipping_message match the row exactly"
+      ]
+    },
+    {
+      "id": "TC-013",
+      "title": "Result contract: new keys, Decimal types and total arithmetic for every combination",
+      "covers": ["AC-11"],
+      "type": "integration",
+      "technique": "Contract/property check over the TC-007 matrix plus nudge and below-band carts",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance"],
+      "test_data": [
+        "Subtotals 20.00, 42.50, 60.00",
+        "All four method/region combinations",
+        "Codes '' and 'SAVE10'"
+      ],
+      "steps": [
+        "For each subtotal x method/region x code combination, build the cart and call order_total",
+        "Call shipping_cost(method, region) for the same combination"
+      ],
+      "expected": [
+        "Result has keys subtotal, discount, shipping, total, shipping_rate, free_shipping, shipping_message",
+        "shipping_rate == shipping_cost(method, region) in every combination (it is the normal carrier rate even when shipping is 0.00)",
+        "free_shipping is a bool and is True only when method='standard', region='domestic' and subtotal - discount >= 50.00",
+        "shipping == Decimal('0.00') when free_shipping is True, otherwise shipping == shipping_rate",
+        "total == subtotal - discount + shipping",
+        "All money values are Decimal instances (no float)",
+        "shipping_message is one of 'Free shipping', a string matching ^Add \\$\\d+\\.\\d{2} for free shipping$, or None"
+      ]
+    },
+    {
+      "id": "TC-014",
+      "title": "Sub-cent qualifying amounts are quantised ROUND_HALF_UP before comparison",
+      "covers": ["AC-1", "AC-2", "AC-4"],
+      "type": "boundary",
+      "technique": "Boundary value analysis below 1 cent; expectation follows the spec design, pending concern 8",
+      "priority": "P2",
+      "suggested_layer": "unit",
+      "preconditions": ["Empty Cart instance", "No promo code", "method='standard', region='domestic'"],
+      "test_data": [
+        "Row 1: SKU-A unit_price '16.665' qty 3 (subtotal 49.995) -> qualifies (quantised 50.00): shipping 0.00, free True, message 'Free shipping'",
+        "Row 2: SKU-A unit_price '49.994' qty 1 -> quantised 49.99: shipping 4.99, free False, message 'Add $0.01 for free shipping'"
+      ],
+      "steps": [
+        "For each row, build the cart from the row's line",
+        "Call order_total(cart, 'standard', 'domestic', '')"
+      ],
+      "expected": [
+        "shipping, free_shipping and shipping_message match the row exactly",
+        "Re-confirm Row 1 once concern 8 is decided"
+      ]
+    },
+    {
+      "id": "TC-015",
+      "title": "Unknown method or region still raises ValueError, even for a qualifying cart",
+      "covers": ["AC-1"],
+      "type": "negative",
+      "technique": "Error handling (dependency/rate lookup failure); current behaviour kept pending concern 4",
+      "priority": "P3",
+      "suggested_layer": "unit",
+      "preconditions": ["Cart with one line at 60.00", "No promo code"],
+      "test_data": ["Row 1: method='overnight', region='domestic'", "Row 2: method='standard', region='mars'"],
+      "steps": ["For each row, call order_total(cart, method=<row method>, region=<row region>, code='')"],
+      "expected": [
+        "ValueError is raised with message 'no rate for <method>/<region>'",
+        "No result with free shipping is returned"
+      ]
+    },
+    {
+      "id": "TC-016",
+      "title": "Regression: existing checkout tests pass unchanged and rates.py is not modified",
+      "covers": ["AC-6", "AC-7", "AC-11"],
+      "type": "integration",
+      "technique": "Regression suite + change check on protected generated file",
+      "priority": "P1",
+      "suggested_layer": "unit",
+      "preconditions": ["PAY-102 implementation branch checked out"],
+      "test_data": ["tests/test_shipping_totals.py, tests/test_promo.py, tests/test_cart.py", "src/checkout/rates.py"],
+      "steps": [
+        "Run the existing test files without modifying them",
+        "Compare src/checkout/rates.py on the branch with the base branch"
+      ],
+      "expected": [
+        "All existing tests pass (any test whose old expectation conflicts with free shipping is reported, not silently edited)",
+        "rates.py has no diff"
+      ]
+    },
+    {
+      "id": "TC-017",
+      "title": "Exploratory charter (manual, UI elsewhere): order summary rendering of shipping messages",
+      "covers": ["AC-1", "AC-4", "AC-5", "AC-8"],
+      "type": "exploratory_charter",
+      "technique": "Exploratory, manual; no UI layer in this repo. Blocked on mockup (concern 10) and accessibility requirement (concern 11)",
+      "priority": "P2",
+      "suggested_layer": "UI",
+      "preconditions": ["A storefront consuming order_total() is available", "UX mockup for message placement exists"],
+      "test_data": ["Carts at 20.00, 34.99, 35.00, 42.50, 49.99, 50.00, 60.00; with and without SAVE10"],
+      "steps": [
+        "Explore the order summary (and cart, if in scope) while adding and removing items across the bands",
+        "Observe placement, wording, live update and screen-reader announcement of 'Free shipping' and 'Add $X.XX for free shipping'"
+      ],
+      "expected": [
+        "Messages appear next to the shipping line with the exact backend text",
+        "Message changes on every cart change without a stale value",
+        "Findings, risks and questions are logged in session notes"
+      ]
+    },
+    {
+      "id": "TC-018",
+      "title": "Exploratory charter: money and promo edge combinations around the threshold",
+      "covers": ["AC-1", "AC-3", "AC-10", "AC-11"],
+      "type": "exploratory_charter",
+      "technique": "Exploratory, risk-based (rounding, multi-line carts, large quantities, promo rounding)",
+      "priority": "P3",
+      "suggested_layer": "unit",
+      "preconditions": ["Implementation available locally"],
+      "test_data": ["Multi-line carts with 3-decimal unit prices, high qty, SAVE10/SAVE15 producing half-cent discounts near 50.00"],
+      "steps": [
+        "Time-box 45 minutes; vary cart composition and codes to land the qualifying amount within a cent of 50.00 and 35.00",
+        "Check that charged shipping, shipping_rate, free_shipping, message and total stay consistent"
+      ],
+      "expected": [
+        "No case where free_shipping disagrees with the qualifying amount after quantisation",
+        "No float values or unrounded message amounts appear",
+        "Anomalies are recorded as findings or defects"
+      ]
+    }
+  ],
+  "coverage": {
+    "AC-1": ["TC-001", "TC-002", "TC-004", "TC-009", "TC-011", "TC-012", "TC-014", "TC-015", "TC-017", "TC-018"],
+    "AC-2": ["TC-002", "TC-004", "TC-014"],
+    "AC-3": ["TC-003", "TC-012", "TC-018"],
+    "AC-4": ["TC-002", "TC-003", "TC-005", "TC-006", "TC-008", "TC-009", "TC-014", "TC-017"],
+    "AC-5": ["TC-006", "TC-009", "TC-017"],
+    "AC-6": ["TC-007", "TC-016"],
+    "AC-7": ["TC-007", "TC-008", "TC-016"],
+    "AC-8": ["TC-009", "TC-017"],
+    "AC-9": ["TC-010"],
+    "AC-10": ["TC-011", "TC-018"],
+    "AC-11": ["TC-001", "TC-007", "TC-013", "TC-016", "TC-018"]
+  },
+  "open_questions": [
+    "AC-9 (tax): the codebase has no tax calculation, so 'tax doesn't count towards the threshold' cannot be tested here. Only the shipping half is covered (TC-010). Where is tax applied, and who tests it? (owner: PO / tech lead)",
+    "Concern 2: is $35.00 inclusive for the nudge? TC-006 Row 4 assumes inclusive ('Add $15.00 for free shipping').",
+    "Concern 3: should express orders in the $35-$50 band get the nudge? TC-008 Row 4 assumes no nudge.",
+    "Concern 5: AC-10 (invalid/expired promo -> undiscounted threshold) is pending PO confirmation. TC-011 follows the proposed rule.",
+    "Concern 8: sub-cent qualifying amounts quantised ROUND_HALF_UP ($49.995 qualifies). TC-014 Row 1 follows the spec design and must be re-confirmed.",
+    "Concern 4: rate lookup failure on a qualifying order keeps raising ValueError (TC-015). Change TC-015 if the decision changes.",
+    "Concern 10/11: no UI mockup, live-update rule or accessibility requirement, so TC-017 is a charter, not scripted UI cases.",
+    "Concern 7: returns/claw-back of free shipping are out of scope; no test cases designed.",
+    "Concern 6: if thresholds become configurable or time-boxed (feature flag, start/end dates), add cases for configuration and offer window.",
+    "Concern 9: if audit logging is required in addition to the AC-11 result fields, add a test for it."
+  ]
+}
