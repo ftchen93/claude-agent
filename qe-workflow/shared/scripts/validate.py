@@ -2,7 +2,7 @@
 """Validate a handoff file against its schema.
 
 Usage: validate.py <schema-name> <file.json>
-  schema-name: quality-report | dor-result | test-cases | feasibility | triage | defect | dod-result
+  schema-name: quality-report | dor-result | dor-fix-plan | test-cases | feasibility | triage | defect | dod-result
 Exit 0 if valid, 1 if not.
 """
 import sys

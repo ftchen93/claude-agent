@@ -22,6 +22,7 @@ qe-artifacts/<STORY-ID>/
   00-story.md                  # source story, as fetched or pasted
   01-quality-report.json       # us-quality-gate          -> schemas/quality-report.schema.json
   02-dor-result.json           # definition-of-ready      -> schemas/dor-result.schema.json
+  02-dor-fix-plan.json         # definition-of-ready      -> schemas/dor-fix-plan.schema.json (proposed; applied only on yes)
   03-test-cases.json           # test-case-generation     -> schemas/test-cases.schema.json
   04-feasibility.json          # automation-feasibility   -> schemas/feasibility.schema.json
   05-automation-notes.md       # automation-scripting (scripts live in the test repo)

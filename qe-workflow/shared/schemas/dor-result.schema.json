@@ -5,6 +5,7 @@
   "required": ["story_id", "conditions"],
   "properties": {
     "story_id": { "type": "string" },
+    "team": { "type": "string" },
     "conditions": {
       "type": "array",
       "items": {
