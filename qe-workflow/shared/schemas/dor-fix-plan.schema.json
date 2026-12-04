@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Definition of Ready fix plan (proposed actions; applied only after the user confirms)",
+  "type": "object",
+  "required": ["story_id", "team", "decision", "actions", "apply_rule"],
+  "properties": {
+    "story_id": { "type": "string" },
+    "team": { "type": "string" },
+    "decision": { "enum": ["ready", "blocked"] },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "condition", "status", "severity", "owner", "action", "text"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^F[0-9]+$" },
+          "condition": { "type": "string" },
+          "status": { "enum": ["not_met", "unknown", "blocked"] },
+          "severity": { "enum": ["blocker", "warning"] },
+          "owner": { "type": "string" },
+          "action": { "enum": ["ask_user", "comment", "add_label"] },
+          "text": { "type": "string" },
+          "evidence_so_far": { "type": "string" }
+        }
+      }
+    },
+    "apply_rule": { "type": "string" }
+  }
+}

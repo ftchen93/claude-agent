@@ -6,7 +6,8 @@
     { "id": "dependencies_resolved", "required": true, "description": "Blocking dependencies are resolved or have a committed date." },
     { "id": "designs_available", "required": false, "description": "UX designs attached (required only for UI stories)." },
     { "id": "test_environment_identified", "required": true, "description": "Target test environment is identified and available." },
-    { "id": "test_data_identified", "required": true, "description": "Required test data is identified, and its source or creation method is known." },
+    { "id": "test_data_identified", "required": true, "description": "Required test data is identified, and its source or creation method is known.",
+      "fix": { "owner": "QE", "question": "Where does the test data for this story come from (existing records, a seed script, or someone who creates it), and who owns it?" } },
     { "id": "nfr_identified", "required": false, "description": "Non-functional requirements identified where applicable." }
   ]
 }

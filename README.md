@@ -29,6 +29,11 @@ To learn and build claude agent
   [`docs/lessons-learned.md`](docs/lessons-learned.md) and
   [`docs/cost-estimate.md`](docs/cost-estimate.md) (cost per phase; recalculate with
   `tools/cost_estimate.py`).
+- `tools/doctor.py`: checks that the plugins are intact and, with `--project <dir>`, that a
+  project has the edit-guard hook wired up. Reads only.
+- `tools/claude_run.py`: runs one headless `claude -p` step with a budget cap, `dontAsk`
+  permissions and stdin closed, and appends its cost to a ledger (`--summary <dir>` totals it).
+  Use it from scripts and CI instead of calling `claude -p` directly.
 - `tests/`: unit tests for every deterministic script, run by `.github/workflows/plugin-ci.yml`.
 - `.claude-plugin/marketplace.json`: makes this repo installable as a plugin marketplace
   (both plugins).

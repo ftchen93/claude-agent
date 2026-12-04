@@ -8,7 +8,9 @@
     ]
   },
   "definition_of_ready": {
-    "checklist_file": "shared/rubrics/dor-checklist.json"
+    "checklist_file": "shared/rubrics/dor-checklist.json",
+    "teams": { "platform": "shared/rubrics/dor-checklist.platform.json" },
+    "blocked_label": "dor-blocked"
   },
   "definition_of_done": {
     "checklist_file": "shared/rubrics/dod-checklist.json",

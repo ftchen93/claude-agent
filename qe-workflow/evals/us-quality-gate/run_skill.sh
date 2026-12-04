@@ -26,6 +26,7 @@ for case_dir in "$CASES"/*/; do
       --plugin-dir "$PLUGIN" \
       --permission-mode acceptEdits \
       --allowedTools "Read,Write,Edit,Bash(python3:*)" \
+      --max-budget-usd "${EVAL_BUDGET_USD:-2}" \
       < /dev/null > "$work/transcript.txt" 2>&1) || echo "   (claude exited non-zero; see $work/transcript.txt)"
   done
 done

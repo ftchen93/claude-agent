@@ -37,7 +37,7 @@ user story ──> [us-quality-gate] ──> [definition-of-ready] ──> (deve
 | Skill | Writes | Decides with |
 |---|---|---|
 | `us-quality-gate` | `01-quality-report.json` | `scripts/score_gate.py` (weights, threshold, hard fails) |
-| `definition-of-ready` | `02-dor-result.json` | `scripts/check_dor.py` (any required condition not `met` blocks) |
+| `definition-of-ready` | `02-dor-result.json`, `02-dor-fix-plan.json` | `scripts/check_dor.py` (any required condition not `met` blocks; per-team checklists; fix plan applied only on yes) |
 | `test-case-generation` | `03-test-cases.json` | schema validation; human review before pushing to a test management tool |
 | `automation-feasibility` | `04-feasibility.json` | `scripts/score_feasibility.py` (default recommendation; overrides need a rationale) |
 | `automation-scripting` | tests in the test repo + `05-automation-notes.md` | local test run |
@@ -105,7 +105,10 @@ Or, for local development: `claude --plugin-dir ./qe-workflow`
 1. **Fill in `shared/references/automation-conventions.md`.** Until you do, the scripting
    and self-heal skills ask before they assume anything about your framework.
 2. Tune `shared/config/gates.json` and the weights in `shared/rubrics/us-quality-rubric.json`.
-3. Edit the DoR and DoD checklists to match your team's working agreement.
+3. Edit the DoR and DoD checklists to match your team's working agreement. Several teams
+   can share the plugin: add a checklist per team (see `shared/rubrics/dor-checklist.platform.json`)
+   and register it under `definition_of_ready.teams` in `gates.json`; then run
+   `check_dor.py --team <name>` or set `QE_TEAM`.
 4. Adjust `TEST_PATH_PATTERNS` and `ASSERTION_PATTERNS` in
    `skills/pipeline-self-heal/scripts/check_heal_diff.py` for your stack.
 5. Connect MCP servers for your tracker (Jira), test management tool (TestRail, Xray) and

@@ -20,7 +20,11 @@ single simple command before concluding that commands are blocked.
   available; otherwise ask the user for each condition you cannot verify.
 
 ## Steps
-1. Load the conditions from `../../shared/rubrics/dor-checklist.json`.
+1. Pick the checklist. Teams can register their own in `../../shared/config/gates.json`
+   under `definition_of_ready.teams` (for example `platform`); otherwise the default
+   `../../shared/rubrics/dor-checklist.json` applies. If the user names a team, or the
+   project's CLAUDE.md does, or `QE_TEAM` is set, use that team's checklist and set
+   `team` in the result. If you are unsure which team the story belongs to, ask.
 2. For each condition, set `status` to `met`, `not_met`, `not_applicable` or `unknown`,
    with `evidence`: a link, field value, comment or the user's confirmation.
    - `quality_gate_passed`: read `decision` from 01-quality-report.json.
@@ -32,11 +36,20 @@ single simple command before concluding that commands are blocked.
    `../../shared/schemas/dor-result.schema.json`.
 4. Run:
    ```bash
-   python3 scripts/check_dor.py qe-artifacts/<STORY-ID>/02-dor-result.json --write
+   python3 scripts/check_dor.py qe-artifacts/<STORY-ID>/02-dor-result.json --write --fix-plan qe-artifacts/<STORY-ID>/02-dor-fix-plan.json
    ```
-   Exit 0 = ready, 1 = blocked.
-5. Report READY or BLOCKED, then list the blockers with their owners and the action each
-   one needs.
+   Add `--team <name>` if a team was chosen. Exit 0 = ready, 1 = blocked, 2 = invalid
+   (an unknown team or a condition not assessed: fix the input and run again).
+5. Report READY or BLOCKED, then list the blockers with their owners.
+6. If the story is blocked, offer the fix plan. Show every action in
+   `02-dor-fix-plan.json` (id, owner, action, text) and ask once: **yes / edit / cancel**.
+   - **yes:** apply the actions in order. `ask_user` means ask the question here and
+     record the answer as evidence; `comment` and `add_label` go to the tracker if a tool
+     is available, otherwise give the user the text to paste.
+   - **edit:** change the list as the user asks, show it again, ask again.
+   - **cancel:** apply nothing.
+   After applying, update the evidence in `02-dor-result.json` and run the check again.
+   Never set a condition to `met` as a fix; only new evidence can do that.
 
 ## Rules
 - Never mark the story ready to "unblock" people; that is an override decision for a

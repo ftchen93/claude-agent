@@ -88,6 +88,68 @@ class CheckDor(TmpMixin, unittest.TestCase):
             c["status"] = "met"
         self.assertEqual(run(self.script, self.write_json("d.json", d))[0], 0)
 
+    def platform_result(self):
+        d = json.loads((QE_EX / "02-dor-result.json").read_text())
+        d["conditions"] = [c for c in d["conditions"] if c["id"] != "designs_available"]
+        d["conditions"] += [
+            {"id": "rollback_plan_identified", "status": "not_met", "evidence": "none yet"},
+            {"id": "observability_identified", "status": "unknown", "evidence": ""},
+        ]
+        return d
+
+    def test_team_checklist_used(self):
+        p = self.write_json("d.json", self.platform_result())
+        code, out = run(self.script, p, "--team", "platform", "--write")
+        self.assertEqual(code, 1, out)
+        self.assertIn("rollback_plan_identified: not_met", out)
+        self.assertIn("warning (optional): observability_identified", out)
+        self.assertEqual(json.loads(p.read_text())["team"], "platform")
+
+    def test_team_from_result_and_env(self):
+        d = self.platform_result()
+        self.assertIn("team=platform", run(self.script, self.write_json("a.json", dict(d, team="platform")))[1])
+        env = dict(os.environ, QE_TEAM="platform")
+        self.assertIn("team=platform", run(self.script, self.write_json("b.json", d), env=env)[1])
+
+    def test_default_checklist_rejects_platform_result(self):
+        env = {k: v for k, v in os.environ.items() if k != "QE_TEAM"}
+        code, out = run(self.script, self.write_json("d.json", self.platform_result()), env=env)
+        self.assertEqual(code, 2)
+        self.assertIn("designs_available", out)
+
+    def test_unknown_team_invalid(self):
+        code, out = run(self.script, QE_EX / "02-dor-result.json", "--team", "nope")
+        self.assertEqual(code, 2)
+        self.assertIn("known: default, platform", out)
+
+    def test_conflicting_team_invalid(self):
+        d = dict(self.platform_result(), team="platform")
+        self.assertEqual(run(self.script, self.write_json("d.json", d), "--team", "default")[0], 2)
+
+    def test_fix_plan(self):
+        plan_path = self.tmp / "plan.json"
+        code, out = run(self.script, self.write_json("d.json", self.platform_result()),
+                        "--team", "platform", "--fix-plan", plan_path)
+        self.assertEqual(code, 1, out)
+        code, out = run(QE / "shared/scripts/validate.py", "dor-fix-plan", plan_path)
+        self.assertEqual(code, 0, out)
+        plan = json.loads(plan_path.read_text())
+        by_cond = {a["condition"]: a for a in plan["actions"]}
+        self.assertEqual([a["id"] for a in plan["actions"]], ["F1", "F2", "F3", "F4"])
+        self.assertEqual(by_cond["test_data_identified"]["action"], "ask_user")
+        self.assertEqual(by_cond["rollback_plan_identified"]["owner"], "Dev lead")
+        self.assertEqual(by_cond["rollback_plan_identified"]["action"], "comment")
+        self.assertEqual(by_cond["observability_identified"]["severity"], "warning")
+        self.assertEqual(by_cond["*"]["action"], "add_label")
+
+    def test_fix_plan_when_ready_has_no_label(self):
+        d = json.loads((QE_EX / "02-dor-result.json").read_text())
+        for c in d["conditions"]:
+            c["status"] = "met"
+        plan_path = self.tmp / "plan.json"
+        self.assertEqual(run(self.script, self.write_json("d.json", d), "--fix-plan", plan_path)[0], 0)
+        self.assertEqual(json.loads(plan_path.read_text())["actions"], [])
+
 
 class CheckDod(TmpMixin, unittest.TestCase):
     script = QE / "skills/definition-of-done/scripts/check_dod.py"
@@ -391,6 +453,111 @@ class SchemasValidate(unittest.TestCase):
                           ("test-cases", "03-test-cases.json")]:
             code, out = run(self.script, schema, QE_EX / f)
             self.assertEqual(code, 0, f"{f}: {out}")
+
+
+FAKE_CLAUDE = """#!/usr/bin/env python3
+import json, os, sys
+open(os.environ["FAKE_ARGS"], "w").write(json.dumps({"argv": sys.argv[1:], "stdin": sys.stdin.read()}))
+print(json.dumps({"subtype": os.environ.get("FAKE_SUBTYPE", "success"), "is_error": False,
+                  "result": "done", "total_cost_usd": 0.42, "num_turns": 3, "session_id": "s1"}))
+"""
+
+
+class ClaudeRun(TmpMixin, unittest.TestCase):
+    script = ROOT / "tools/claude_run.py"
+
+    def setUp(self):
+        super().setUp()
+        self.fake = self.tmp / "fake_claude.py"
+        self.fake.write_text(FAKE_CLAUDE)
+        self.fake.chmod(0o755)
+        self.logs = self.tmp / "logs"
+        self.args_file = self.tmp / "args.json"
+
+    def go(self, *args, cwd=None, **env_extra):
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_RUN_BUDGET_USD"}
+        env.update(CLAUDE_BIN=str(self.fake), FAKE_ARGS=str(self.args_file), **env_extra)
+        return run(self.script, *args, env=env, cwd=cwd or self.tmp)
+
+    def test_defaults_and_ledger(self):
+        code, out = self.go("--name", "triage", "--log-dir", self.logs, "do it", "--", "--plugin-dir", "x")
+        self.assertEqual(code, 0, out)
+        sent = json.loads(self.args_file.read_text())
+        argv = sent["argv"]
+        self.assertEqual(sent["stdin"], "")
+        self.assertEqual(argv[argv.index("--max-budget-usd") + 1], "5")
+        self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
+        self.assertIn("--plugin-dir", argv)
+        row = json.loads((self.logs / "cost-ledger.jsonl").read_text())
+        self.assertEqual((row["name"], row["total_cost_usd"], row["ok"]), ("triage", 0.42, True))
+        self.assertEqual((self.logs / "triage.md").read_text(), "done")
+
+    def test_budget_from_option_and_env(self):
+        self.go("--name", "a", "--log-dir", self.logs, "--budget", "1.5", "p")
+        argv = json.loads(self.args_file.read_text())["argv"]
+        self.assertEqual(argv[argv.index("--max-budget-usd") + 1], "1.5")
+        self.go("--name", "b", "--log-dir", self.logs, "p", CLAUDE_RUN_BUDGET_USD="2")
+        argv = json.loads(self.args_file.read_text())["argv"]
+        self.assertEqual(argv[argv.index("--max-budget-usd") + 1], "2")
+
+    def test_budget_hit_is_failure(self):
+        code, _ = self.go("--name", "a", "--log-dir", self.logs, "p", FAKE_SUBTYPE="error_max_budget_usd")
+        self.assertEqual(code, 1)
+        self.assertFalse(json.loads((self.logs / "cost-ledger.jsonl").read_text())["ok"])
+
+    def test_cannot_override_safety_flags(self):
+        code, out = self.go("--name", "a", "--log-dir", self.logs, "p", "--", "--max-budget-usd", "999")
+        self.assertEqual(code, 2)
+        self.assertFalse(self.args_file.exists())
+
+    def test_log_dir_in_repo_refused(self):
+        repo = self.tmp / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        code, out = self.go("--name", "a", "--log-dir", repo / "logs", "p", cwd=repo)
+        self.assertEqual(code, 2)
+        self.assertIn("git add -A", out)
+        self.assertEqual(self.go("--name", "a", "--log-dir", repo / "logs", "--allow-log-in-repo", "p",
+                                 cwd=repo)[0], 0)
+
+    def test_summary(self):
+        self.go("--name", "a", "--log-dir", self.logs, "p")
+        self.go("--name", "b", "--log-dir", self.logs, "p")
+        code, out = run(self.script, "--summary", self.logs)
+        self.assertEqual(code, 0, out)
+        self.assertIn("runs=2 failed=0 total=$0.84", out)
+
+
+class Doctor(TmpMixin, unittest.TestCase):
+    script = ROOT / "tools/doctor.py"
+
+    def test_repo_is_healthy(self):
+        code, out = run(self.script)
+        self.assertEqual(code, 0, out)
+
+    def test_project_without_hook_fails(self):
+        code, out = run(self.script, "--project", self.tmp)
+        self.assertEqual(code, 1)
+        self.assertIn("settings.json missing", out)
+
+    def test_project_with_hook_ok(self):
+        guard = DEV / "hooks/guard_edits.py"
+        (self.tmp / ".claude").mkdir()
+        self.write_json(".claude/settings.json", {"hooks": {"PreToolUse": [{
+            "matcher": "Edit|MultiEdit|Write",
+            "hooks": [{"type": "command", "command": f"python3 {guard}"}]}]}})
+        (self.tmp / ".claude/fix-mode").touch()
+        code, out = run(self.script, "--project", self.tmp)
+        self.assertEqual(code, 0, out)
+        self.assertIn("fix-mode is on", out)
+
+    def test_hook_pointing_nowhere_fails(self):
+        (self.tmp / ".claude").mkdir()
+        self.write_json(".claude/settings.json", {"hooks": {"PreToolUse": [{
+            "matcher": "Edit", "hooks": [{"type": "command", "command": "python3 /nope/guard_edits.py"}]}]}})
+        code, out = run(self.script, "--project", self.tmp)
+        self.assertEqual(code, 1)
+        self.assertIn("does not exist", out)
 
 
 if __name__ == "__main__":
